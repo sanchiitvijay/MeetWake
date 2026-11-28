@@ -238,7 +238,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = if (i < 6) dp(5) else 0 })
         }
         card.addView(chips)
-        card.switchRow("Ask me every evening", "A notification asks if you're working from home the next day", cfg.eveningPrompt) { v ->
+        card.switchRow("Confirm the evening before", "The night before each WFH day above, a notification asks if you're really working from home", cfg.eveningPrompt) { v ->
             update { it.copy(eveningPrompt = v) }
         }
         if (cfg.eveningPrompt) {
@@ -322,11 +322,11 @@ class MainActivity : Activity() {
     private fun detectionCard(cfg: Config) {
         val card = card("What counts as a meeting")
         card.row("Always", null, "Meeting invites, reminders (\"starts in 5 min\"), \"meeting started\", Meet now, " +
-            "\"please join\", \"waiting for you\" — also in Hinglish (\"meeting join karo\", \"jaldi aao\") and Hindi (\"मीटिंग शुरू\", \"जल्दी जुड़ो\")")
+            "\"please join\", \"waiting for you\" — also in Hinglish (\"meeting join karo\", \"jaldi aao\", \"call pe aao\")")
         card.divider()
         card.switchRow("Teams calls", "Incoming and missed calls", cfg.ringForCalls) { v -> update { it.copy(ringForCalls = v) } }
         card.switchRow("Chat messages about a meeting",
-            "e.g. \"can you join the call?\", \"call pe aao\", \"kahan ho?\", \"कॉल करो\" — may ring for casual mentions too", cfg.broadChat) { v ->
+            "e.g. \"can you join the call?\", \"call pe aao\", \"kahan ho?\" — only the message is read, not the group or sender name for casual mentions too", cfg.broadChat) { v ->
             update { it.copy(broadChat = v) }
         }
         card.divider()
@@ -386,7 +386,7 @@ class MainActivity : Activity() {
 
     private fun logCard() {
         val entries = Store.logEntries(this)
-        val card = card("Recent Teams notifications")
+        val card = card("Recent Teams notifications (last 24 hours)")
         if (entries.isEmpty()) {
             card.row("Nothing yet", null, "Teams notifications seen during work hours show up here")
             return

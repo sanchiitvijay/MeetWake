@@ -43,20 +43,19 @@ object MeetingParser {
 
     private fun rx(p: String) = Regex(p, RegexOption.IGNORE_CASE)
 
-    /** Notifications about something that is over or not for us (English, Hinglish, Hindi). */
+    /** Notifications about something that is over or not for us (English, Hinglish). */
     private val IGNORE = listOf(
         "meeting ended", "call ended", "ended the meeting", "ended the call", "left the meeting",
         "declined", "accepted your", "tentatively accepted", "recording is ready", "recording is available",
         "transcript", "recap", "meeting notes", "reacted to", "liked your",
         "meeting khatam", "call khatam", "meeting ho gayi", "meeting ho gyi", "meeting over",
-        "मीटिंग खत्म", "मीटिंग समाप्त", "कॉल खत्म", "कॉल समाप्त",
     )
 
     /** Teams' notification while you're in a call or meeting. */
     private val IN_CALL = rx("""\b(you're now in|you are now in|you're in a|you are in a|in call|ongoing call|call in progress|meeting in progress|tap to return|return to (the )?(call|meeting))\b""")
 
-    private val MEETING_WORD = rx("""\b(meeting|meet|call|event|invite|invitation|webinar|town ?hall|stand-?up|scrum|huddle|sync)\b|मीटिंग|कॉल|बैठक""")
-    private val CANCEL = rx("""\b(cancel(l)?ed|cancel(l)?ing|canceled|cancel (ho|kar|kr)\w*|postpone(d)?)\b|रद्द|कैंसल""")
+    private val MEETING_WORD = rx("""\b(meeting|meet|call|event|invite|invitation|webinar|town ?hall|stand-?up|scrum|huddle|sync)\b""")
+    private val CANCEL = rx("""\b(cancel(l)?ed|cancel(l)?ing|canceled|cancel (ho|kar|kr)\w*|postpone(d)?)\b""")
     private val RESCHEDULE = rx("""\b(rescheduled|updated|moved|time changed|new time)\b""")
 
     /** Phrases Teams uses for meeting invites, reminders and starts. */
@@ -83,28 +82,15 @@ object MeetingParser {
         rx("""\b(updated|rescheduled|moved) (the )?meeting\b"""),
     )
 
-    /** Hindi (Devanagari) phrases that clearly ask you to a meeting/call. Plain substrings: \b doesn't work for Devanagari. */
-    private val STRONG_HI = listOf(
-        "मीटिंग शुरू", "मीटिंग प्रारंभ", "मीटिंग आरंभ", "मीटिंग में आओ", "मीटिंग में आइए", "मीटिंग जॉइन", "मीटिंग ज्वाइन",
-        "आमंत्रित", "कॉल कर रहे हैं", "इनकमिंग कॉल", "मिस्ड कॉल", "जल्दी आओ", "जल्दी जुड़ो", "जल्दी जॉइन",
-        "कॉल पर आओ", "कॉल पे आओ", "कॉल में आओ", "जॉइन करो", "ज्वाइन करो", "जुड़ जाओ", "जुड़िए", "इंतज़ार कर रहे", "इंतजार कर रहे",
-    )
-
     /** Looser words used when "chat messages" detection is on (English + Hinglish). */
     private val BROAD = rx(
-        """\b(meeting|meet|call|calling|join|joining|huddle|stand-?up|scrum|sync up|hop on|jump on|""" +
+        """\b(meeting|let'?s meet|meet (now|at|in|today|tomorrow|kal|abhi)|call|calling|join|joining|huddle|stand-?up|scrum|sync up|hop on|jump on|""" +
             """are you there|you there|r u there|where are you|where r u|urgent|asap|quick (call|chat|sync)|""" +
             """can we talk|can you talk|got a (min|minute|sec|second)|ping me|call me|connect now|teams link|""" +
             // Hinglish
             """call (karo|kro|kar|karna|krna|karte|lo|uthao|utha|pe|par)|phone (uthao|utha|karo|kro)|""" +
             """baat (karni|krni|karte|karo|kro|karna)|(kahan|kaha|kidhar|kidar) (ho|hai|h)|""" +
             """online (aao|aa jao|aaja|ho|aa)|uth (jao|ja)|utho|jaago|jago|abhi aao|free ho|jaldi|jldi|connect (karo|kro|karte))\b"""
-    )
-
-    /** Hindi (Devanagari) words for chat detection. */
-    private val BROAD_HI = listOf(
-        "मीटिंग", "कॉल", "बैठक", "बात करनी", "बात करो", "बात करते", "कहाँ हो", "कहां हो", "ऑनलाइन", "उठो", "उठ जाओ",
-        "जल्दी", "फ्री हो", "फोन उठाओ", "फ़ोन उठाओ", "जुड़", "जॉइन", "ज्वाइन", "अर्जेंट",
     )
 
     private val CALL_INCOMING = rx("""\b(is calling|incoming|calling you|ringing|missed)\b""")
@@ -118,11 +104,31 @@ object MeetingParser {
         if (wanted.isEmpty() || !isChatMessage(n)) return null
         val names = ArrayList<String>()
         if (n.senders.isNotEmpty()) names += n.senders else names += n.title
-        n.text.lineSequence().forEach { line ->
-            val i = line.indexOf(':')
-            if (i in 1..40) names += line.substring(0, i)
-        }
+        n.text.lineSequence().forEach { line -> NAME_PREFIX.find(line)?.let { names += it.groupValues[1].trim() } }
         return wanted.firstOrNull { f -> names.any { it.contains(f, ignoreCase = true) } }
+    }
+
+    /** "Priya Verma: hello" → "Priya Verma". No digits allowed, so "starts at 10:30" is never cut. */
+    private val NAME_PREFIX = Regex("""^\s*([^:\n\d]{1,40}):\s+""")
+
+    /** "Priya Verma", "Rahul K Sharma": two or more capitalised words, so "Urgent:" or "Note:" are not names. */
+    private val FULL_NAME = Regex("""^\p{Lu}[\p{L}.'-]*(\s+\p{Lu}[\p{L}.'-]*)+$""")
+
+    /**
+     * The words of a chat message without "Name:" prefixes (a group chat can show "Group: Sender: text").
+     * A prefix is only removed when it is clearly a name: the chat/group title, the sender, or a full name.
+     */
+    fun messageBody(text: String, title: String = "", senders: List<String> = emptyList()): String {
+        val known = (senders + title).map { it.trim() }.filter { it.isNotEmpty() }
+        return text.lineSequence().joinToString("\n") { line ->
+            var l = line
+            repeat(2) {
+                val m = NAME_PREFIX.find(l) ?: return@repeat
+                val name = m.groupValues[1].trim()
+                if (known.any { it.equals(name, ignoreCase = true) } || FULL_NAME.matches(name)) l = l.substring(m.range.last + 1)
+            }
+            l
+        }
     }
 
     /** Teams' own meeting notifications (reminders, invites, starts): never treated as a chat message. */
@@ -131,8 +137,9 @@ object MeetingParser {
         rx("""\bstarted (a|the) meeting\b"""),
         rx("""\b(starts|starting|begins|beginning) (in|now|soon|at)\b"""),
         rx("""\b(invited you|sent you an? (meeting )?invit\w*|scheduled (a|the|an?) \w*\s?meeting|new meeting|meet now)\b"""),
-        rx("""\b(updated|rescheduled|moved|canceled|cancelled) (the )?meeting\b|^(canceled|cancelled|updated):"""),
-        rx("""मीटिंग शुरू|मीटिंग प्रारंभ|मीटिंग आरंभ|आमंत्रित"""),
+        rx("""\b(updated|rescheduled|moved|canceled|cancelled) (the )?meeting\b|(?m)^(canceled|cancelled|updated):"""),
+        // A bare time range ("10:00 AM - 10:30 AM") is how Teams calendar reminders look.
+        rx("""\b(1[0-2]|0?[1-9])(:[0-5]\d)?\s*([ap])\.?m\.?\s*(-|–|to)\s*(1[0-2]|0?[1-9])(:[0-5]\d)?\s*([ap])\.?m\b"""),
     )
 
     /**
@@ -149,7 +156,10 @@ object MeetingParser {
 
     fun detect(n: NotifInput, cfg: Config): Detection {
         val subject = n.title.trim().replace(Regex("\\s+"), " ").take(80).ifEmpty { "Teams" }
-        val all = (n.title + "\n" + n.text).lowercase()
+        val chat = isChatMessage(n)
+        // For chats only the message itself counts: a group called "Quick sync" or a sender called
+        // "Meet" must not ring. Meeting reminders keep their title (the meeting's name).
+        val all = (if (chat) messageBody(n.text, n.title, n.senders) else n.title + "\n" + n.text).lowercase()
         fun ignore(why: String) = Detection(Kind.IGNORE, null, subject, why)
 
         val cat = n.category
@@ -177,10 +187,9 @@ object MeetingParser {
         }
 
         val strong = STRONG.firstOrNull { it.containsMatchIn(all) }
-            ?: STRONG_HI.firstOrNull { all.contains(it) }?.let { rx(Regex.escape(it)) }
         val custom = cfg.extraKeywords.map { it.trim().lowercase() }.firstOrNull { it.isNotEmpty() && all.contains(it) }
-        val broad = cfg.broadChat && (BROAD.containsMatchIn(all) || BROAD_HI.any { all.contains(it) })
-        val byCategory = cat == "event" || cat == "reminder"
+        val broad = cfg.broadChat && BROAD.containsMatchIn(all)
+        val byCategory = cat == "event" || cat == "reminder" || (!chat && MEETING_SYSTEM.any { it.containsMatchIn(all) })
         if (strong == null && custom == null && !broad && !byCategory) return ignore("no meeting keywords")
         if (!cfg.ringForCalls && strong != null && strong.pattern.contains("is calling") && !all.contains("meeting")) {
             return ignore("calls are turned off in settings")
@@ -193,7 +202,7 @@ object MeetingParser {
             else -> "chat mentions a meeting/call"
         }
         val resched = RESCHEDULE.containsMatchIn(all)
-        val callish = strong?.pattern?.contains("is calling") == true || all.contains("कॉल कर रहे")
+        val callish = strong?.pattern?.contains("is calling") == true
         return when (val w = TimeParser.parse(all, n.postedAt)) {
             is When.At -> {
                 if (w.time.isBefore(n.postedAt.minusMinutes(60))) ignore("meeting time ${w.time} is in the past")
@@ -212,28 +221,27 @@ sealed class When {
     data object Unknown : When()
 }
 
-/** Finds a meeting time in English, Hinglish or Hindi notification text. Input should be lower-case. */
+/** Finds a meeting time in English or Hinglish notification text. Input should be lower-case. */
 object TimeParser {
     private fun rx(p: String) = Regex(p, RegexOption.IGNORE_CASE)
 
     private val RELATIVE = rx("""\b(?:in|within)\s+(\d{1,3})\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours)\b""")
     private val RELATIVE_WORDS = rx("""\bin (half an hour|an hour|a minute|a few minutes|a couple of minutes)\b""")
-    private val NOW_WORDS = rx("""\b(now|right away|asap|started|has started|is calling|incoming|calling you|abhi|abi|turant|jaldi|jldi)\b|अभी|तुरंत|जल्दी""")
+    private val NOW_WORDS = rx("""\b(now|right away|asap|started|has started|is calling|incoming|calling you|abhi|abi|turant|jaldi|jldi)\b""")
     private val RELATIVE_HI = rx("""\b(\d{1,3})\s*(min|mins|minute|minutes|minat|mint|ghante|ghanta|ghnte|hr|hrs|hour|hours)\s*(me|mein|mai|mei|baad|bad)\b""")
-    private val RELATIVE_DEV = rx("""(\d{1,3})\s*(मिनट|घंटे|घंटा)\s*(में|बाद)""")
-    private val BAJE = rx("""\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s*(?:baje|bje|बजे)""")
-    private val AM_HINT = rx("""\b(subah|subha|savere|morning)\b|सुबह""")
-    private val PM_HINT = rx("""\b(dopahar|dopehar|dupahar|shaam|sham|raat|evening|afternoon)\b|दोपहर|शाम|रात""")
+    private val BAJE = rx("""\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s*(?:baje|bje)\b""")
+    private val AM_HINT = rx("""\b(subah|subha|savere|morning)\b""")
+    private val PM_HINT = rx("""\b(dopahar|dopehar|dupahar|shaam|sham|raat|evening|afternoon)\b""")
 
     private const val MER = """([ap])\.?\s?m\b\.?"""
     private val RANGE = rx("""\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s*(?:([ap])\.?\s?m\.?)?\s*(?:-|–|—|to|until)\s*(?:1[0-2]|0?[1-9])(?:[:.][0-5]\d)?\s*$MER""")
     private val CLOCK_12 = rx("""\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s*$MER""")
-    private val CLOCK_24 = rx("""\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:baje|bje|बजे))""")
+    private val CLOCK_24 = rx("""\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:baje|bje)\b)""")
     private val NOON = rx("""\b(noon|midday)\b""")
     private val AT_HOUR = rx("""\bat\s+(1[0-2]|0?[1-9])\b(?![:.]?\d|\s*%)""")
 
-    private val TOMORROW = rx("""\b(tomorrow|tmrw|tmr|tomo|kal)\b|कल""")
-    private val TODAY = rx("""\b(today|tonight|this (morning|afternoon|evening)|aaj)\b|आज""")
+    private val TOMORROW = rx("""\b(tomorrow|tmrw|tmr|tomo|kal)\b""")
+    private val TODAY = rx("""\b(today|tonight|this (morning|afternoon|evening)|aaj)\b""")
 
     private const val MONTHS =
         "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec"
@@ -248,10 +256,10 @@ object TimeParser {
             val unit = m.groupValues[2]
             return When.At(if (unit.startsWith("h")) now.plusHours(n) else now.plusMinutes(n))
         }
-        (RELATIVE_HI.find(text) ?: RELATIVE_DEV.find(text))?.let { m ->
+        RELATIVE_HI.find(text)?.let { m ->
             val n = m.groupValues[1].toLong()
             val unit = m.groupValues[2]
-            val hours = unit.startsWith("gh") || unit.startsWith("h") || unit.startsWith("घ")
+            val hours = unit.startsWith("gh") || unit.startsWith("h")
             return When.At(if (hours) now.plusHours(n) else now.plusMinutes(n))
         }
         RELATIVE_WORDS.find(text)?.let { m ->
@@ -309,7 +317,7 @@ object TimeParser {
         return candidates.minByOrNull { it.first }?.second
     }
 
-    /** "10 baje" / "shaam 5 baje" / "5 बजे". Without a morning/evening hint returns null (see findLooseHour). */
+    /** "10 baje" / "shaam 5 baje". Without a morning/evening hint returns null (see findLooseHour). */
     private fun findBaje(text: String): LocalTime? {
         val m = BAJE.find(text) ?: return null
         val h = m.groupValues[1].toInt()

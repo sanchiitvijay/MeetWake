@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
 
-class HindiAndFriendsTest {
+class HinglishAndFriendsTest {
     // Tuesday 17 Nov 2026, 09:40
     private val now = LocalDateTime.of(2026, 11, 17, 9, 40)
     private val cfg = Config()
@@ -56,46 +56,11 @@ class HindiAndFriendsTest {
 
     // ---------- Hindi (Devanagari) ----------
 
-    @Test fun hindiStrong() {
-        val off = cfg.copy(broadChat = false)
-        for (t in listOf("मीटिंग शुरू हो गई है", "जल्दी जुड़ो", "कॉल पर आओ", "सब इंतज़ार कर रहे हैं")) {
-            assertEquals(t, Kind.RING, detect("अमित", t, off).kind)
-        }
-    }
-
-    @Test fun hindiChat() {
-        for (t in listOf("कहाँ हो?", "कॉल करो", "बात करनी है")) {
-            assertEquals(t, Kind.RING, detect("अमित", t).kind)
-        }
-    }
-
-    @Test fun hindiEndedAndCancelled() {
-        assertEquals(Kind.IGNORE, detect("Standup", "मीटिंग खत्म हो गई").kind)
-        assertEquals(Kind.CANCEL, detect("Standup", "आज की मीटिंग रद्द").kind)
-    }
-
     // ---------- Hinglish / Hindi times ----------
-
-    @Test fun relativeHinglish() {
-        assertEquals(now.plusMinutes(10), detect("Amit", "10 min me meeting join karo").meetingAt)
-        assertEquals(now.plusHours(1), detect("Amit", "1 ghante baad meeting hai, join karo").meetingAt)
-        assertEquals(now.plusMinutes(5), detect("अमित", "5 मिनट में मीटिंग शुरू").meetingAt)
-    }
-
-    @Test fun bajeWithHint() {
-        assertEquals(LocalDateTime.of(2026, 11, 17, 17, 0), detect("Amit", "shaam 5 baje call karo").meetingAt)
-        assertEquals(LocalDateTime.of(2026, 11, 18, 11, 0), detect("Amit", "kal subah 11 baje meeting join karo").meetingAt)
-        assertEquals(LocalDateTime.of(2026, 11, 17, 15, 30), detect("अमित", "दोपहर 3:30 बजे मीटिंग शुरू").meetingAt)
-    }
 
     @Test fun bajeWithoutHintPicksNext() {
         // 9:40 now: "11 baje" means 11:00 today.
         assertEquals(LocalDateTime.of(2026, 11, 17, 11, 0), detect("Amit", "11 baje call pe aao").meetingAt)
-    }
-
-    @Test fun abhiMeansNow() {
-        assertNull(detect("Amit", "abhi call pe aao").meetingAt)
-        assertNull(detect("अमित", "अभी कॉल पर आओ").meetingAt)
     }
 
     // ---------- friends ----------
@@ -153,12 +118,70 @@ class HindiAndFriendsTest {
         assertEquals(Kind.IGNORE, MeetingParser.detect(n, c).kind)
     }
 
-    @Test fun hindiFriendName() {
-        val c = cfg.copy(friends = listOf("अमित"))
-        assertEquals(Kind.IGNORE, detect("अमित कुमार", "कॉल करो", c).kind)
-    }
-
     @Test fun noFriendsMeansNoFiltering() {
         assertEquals(Kind.RING, detect("Rahul", "join the call", cfg.copy(friends = listOf("", "   "))).kind)
+    }
+
+    // ---------- chats are judged by the message only ----------
+
+    private fun chat(group: String, text: String, sender: String? = null, c: Config = cfg) =
+        MeetingParser.detect(
+            NotifInput(group, text, category = "msg", postedAt = now, isMessage = true, senders = listOfNotNull(sender)), c,
+        )
+
+    @Test fun groupNameDoesNotTrigger() {
+        assertEquals(Kind.IGNORE, chat("Quick sync", "haha nice, see you at lunch", "Priya Verma").kind)
+        assertEquals(Kind.IGNORE, chat("Daily standup", "pushed the fix", "Amit").kind)
+        assertEquals(Kind.IGNORE, chat("Call me maybe", "ok", "Amit").kind)
+    }
+
+    @Test fun groupMessageAskingToJoinStillRings() {
+        assertEquals(Kind.RING, chat("Quick sync", "can you join the call?", "Priya Verma").kind)
+    }
+
+    @Test fun groupNameShownAsPrefixIsStripped() {
+        // Some phones show "Group: Sender: text" as the text of a group chat.
+        assertEquals(Kind.IGNORE, chat("Quick sync", "Quick sync: Priya Verma: lunch?").kind)
+        assertEquals(Kind.RING, chat("Quick sync", "Quick sync: Priya Verma: join the call now").kind)
+    }
+
+    @Test fun senderNamedMeetDoesNotTrigger() {
+        assertEquals(Kind.IGNORE, chat("Meet Shah", "Meet Shah: sent the doc", "Meet Shah").kind)
+        assertEquals(Kind.IGNORE, detect("Meet Shah", "thanks bro").kind)
+        assertEquals(Kind.RING, detect("Meet Shah", "let's meet in 5 min").kind)
+    }
+
+    @Test fun chatWithoutTypeIgnoresTitleToo() {
+        // No category/MessagingStyle from Teams: still a chat, so the title "Quick sync" is not scanned.
+        assertEquals(Kind.IGNORE, detect("Quick sync", "Priya: lunch?").kind)
+    }
+
+    @Test fun meetingReminderStillUsesItsTitleAndTimes() {
+        assertEquals(Kind.RING, detect("Quick sync", "Starts in 5 minutes").kind)
+        val d = detect("Quick sync", "10:00 AM - 10:30 AM")
+        assertEquals(Kind.RING, d.kind)
+        assertEquals(LocalDateTime.of(2026, 11, 17, 10, 0), d.meetingAt)
+    }
+
+    @Test fun timeInsideMessageIsNotCutAsAPrefix() {
+        // "10:30" has a colon but is not a "Name:" prefix.
+        assertEquals(LocalDateTime.of(2026, 11, 17, 10, 30), chat("Team", "10:30 am meeting, please join").meetingAt)
+    }
+
+    // ---------- Hinglish times ----------
+
+    @Test fun relativeHinglish() {
+        assertEquals(now.plusMinutes(10), detect("Amit", "10 min me meeting join karo").meetingAt)
+        assertEquals(now.plusHours(1), detect("Amit", "1 ghante baad meeting hai, join karo").meetingAt)
+    }
+
+    @Test fun bajeWithHint() {
+        assertEquals(LocalDateTime.of(2026, 11, 17, 17, 0), detect("Amit", "shaam 5 baje call karo").meetingAt)
+        assertEquals(LocalDateTime.of(2026, 11, 18, 11, 0), detect("Amit", "kal subah 11 baje meeting join karo").meetingAt)
+        assertEquals(LocalDateTime.of(2026, 11, 17, 15, 30), detect("Amit", "dopahar 3:30 baje meeting join karo").meetingAt)
+    }
+
+    @Test fun abhiMeansNow() {
+        assertNull(detect("Amit", "abhi call pe aao").meetingAt)
     }
 }

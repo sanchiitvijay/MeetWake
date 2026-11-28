@@ -71,15 +71,22 @@ class TeamsListenerService : NotificationListenerService() {
         val ex = n.extras ?: return null
         val title = (ex.getCharSequence(Notification.EXTRA_TITLE) ?: ex.getCharSequence(Notification.EXTRA_TITLE_BIG))
             ?.toString().orEmpty()
+        val isMessage = n.category == Notification.CATEGORY_MESSAGE || ex.containsKey(Notification.EXTRA_MESSAGES) ||
+            ex.getString(Notification.EXTRA_TEMPLATE)?.endsWith("MessagingStyle") == true
+        val last = lastMessage(ex)
         val parts = LinkedHashSet<String>()
         fun add(cs: CharSequence?) { cs?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let(parts::add) }
-        add(ex.getCharSequence(Notification.EXTRA_TEXT))
-        add(ex.getCharSequence(Notification.EXTRA_BIG_TEXT))
-        add(ex.getCharSequence(Notification.EXTRA_SUB_TEXT))
-        add(ex.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
-        ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.takeLast(3)?.forEach(::add)
-        val last = lastMessage(ex)
-        last?.getCharSequence("text")?.let(::add)
+        if (isMessage) {
+            // Chats: only the newest message's own words. Sub/summary text holds the group name, which must
+            // not trigger anything ("Quick sync").
+            add(last?.getCharSequence("text") ?: ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))
+        } else {
+            add(ex.getCharSequence(Notification.EXTRA_TEXT))
+            add(ex.getCharSequence(Notification.EXTRA_BIG_TEXT))
+            add(ex.getCharSequence(Notification.EXTRA_SUB_TEXT))
+            add(ex.getCharSequence(Notification.EXTRA_SUMMARY_TEXT))
+            ex.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.takeLast(3)?.forEach(::add)
+        }
         val text = parts.joinToString("\n")
         if (title.isEmpty() && text.isEmpty()) return null
         return NotifInput(
@@ -89,8 +96,7 @@ class TeamsListenerService : NotificationListenerService() {
             hasFullScreenIntent = n.fullScreenIntent != null,
             ongoing = n.flags and Notification.FLAG_ONGOING_EVENT != 0,
             postedAt = Store.toLocal(postTime),
-            isMessage = n.category == Notification.CATEGORY_MESSAGE || ex.containsKey(Notification.EXTRA_MESSAGES) ||
-                ex.getString(Notification.EXTRA_TEMPLATE)?.endsWith("MessagingStyle") == true,
+            isMessage = isMessage,
             senders = listOfNotNull(last?.let(::senderOf)?.toString()?.takeIf { it.isNotBlank() }),
         )
     }

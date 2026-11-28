@@ -76,6 +76,7 @@ object Alarms {
 
     /** Re-plans every timer. Cheap; called on boot, settings changes and each tick. */
     fun rescheduleAll(c: Context) {
+        Store.logEntries(c) // drops message history older than a day, even if the app isn't opened
         val cfg = Store.config(c)
         val planner = Store.planner(c, cfg)
         val now = Store.now()
@@ -134,7 +135,8 @@ class EventReceiver : BroadcastReceiver() {
             Alarms.ACTION_EVENING -> {
                 val p = Store.planner(c)
                 val shift = p.nextShift(now)
-                Notifs.showWfhPrompt(c, shift, p.isWfh(shift))
+                // Only ask about your selected WFH weekdays, and not if you already answered in the app.
+                if (p.isWfhDefault(shift) && !Store.hasOverride(c, shift)) Notifs.showWfhPrompt(c, shift, true)
                 Alarms.rescheduleAll(c)
             }
             Alarms.ACTION_AWAKE_CHECK -> {

@@ -25,10 +25,9 @@ no account and no internet permission.
 | Invite: "…invited you… tomorrow at 11:30", "Thu, Nov 19 3:00 PM" | Alarm on that day and time |
 | "X started a meeting", "Meet now", or no time given | Rings right away |
 | Incoming or missed Teams call | Rings right away (can be turned off) |
-| Chat: "can you join the call?", "are you there?", "urgent" | Rings right away (can be turned off) |
+| Chat: "can you join the call?", "are you there?", "urgent" | Rings right away (can be turned off). Only the message is read: a group called "Quick sync" or a sender called "Meet" never triggers it |
 | Hinglish: "meeting join karo", "call pe aao", "jaldi aao", "kahan ho?" | Rings right away |
-| Hindi: "मीटिंग शुरू", "जल्दी जुड़ो", "कॉल करो", "कहाँ हो?" | Rings right away |
-| Times: "10 min me", "shaam 5 baje", "kal subah 11 baje", "5 मिनट में", "दोपहर 3 बजे" | Alarm at that time |
+| Times: "10 min me", "shaam 5 baje", "kal subah 11 baje" | Alarm at that time |
 | A chat message from someone on your **Friends** list | Ignored (meeting reminders and calls still count) |
 | "Canceled: …" | Removes the matching alarm |
 | "Updated/rescheduled the meeting" | Moves the alarm |
@@ -36,7 +35,9 @@ no account and no internet permission.
 
 It only rings when **all** of these are true:
 - The meeting falls inside your **work hours**.
-- That day is a **WFH day**. This comes from your weekdays, or from your answer to the 10 PM "WFH tomorrow?" question.
+- That day is a **WFH day**. This comes from your weekdays. The evening before each of those days (10 PM by default)
+  you get a "Working from home tomorrow?" question; answer No if you're going to the office. No question is asked
+  before days that aren't WFH days.
 - You haven't said you're **awake**. Tap "I'm awake" on the alarm, on the awake-check notification, or in the app.
   You count as asleep again when a **nap period** starts, and from 3 hours before your next shift.
 
@@ -74,13 +75,13 @@ up to 3 times.
 
 ## Settings
 
-WFH weekdays · evening "WFH tomorrow?" question and its time · work start/end (overnight shifts supported) ·
+WFH weekdays · "WFH tomorrow?" confirmation the evening before each WFH day, and its time · work start/end (overnight shifts supported) ·
 nap periods · awake-check time · ask again after a nap · minutes before the meeting · snooze length ·
 ring duration · sound · vibration · force full alarm volume · Teams calls on/off · chat messages on/off ·
 extra keywords · stay connected outside work hours.
 
 The **Recent Teams notifications** list shows every Teams notification seen during work hours and what was
-decided about it. Use it to check detection on your own phone. **Try it → Test a Teams notification** lets
+decided about it. Entries are deleted automatically after 24 hours. Use it to check detection on your own phone. **Try it → Test a Teams notification** lets
 you type any text and see the result.
 
 ## Build

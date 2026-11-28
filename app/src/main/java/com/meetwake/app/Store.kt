@@ -204,21 +204,35 @@ object Store {
 
     // ---------- activity log ----------
 
-    @Synchronized
-    fun log(c: Context, title: String, text: String, outcome: String) {
+    /** Message history is deleted after a day: it holds bits of your Teams chats. */
+    const val LOG_KEEP_MS = 24 * 3600_000L
+
+    /** Stored log entries from the last day, oldest first. */
+    private fun freshLog(c: Context): List<JSONObject> {
         val arr = runCatching { JSONArray(sp(c).getString("log", "[]")) }.getOrElse { JSONArray() }
+        val cutoff = System.currentTimeMillis() - LOG_KEEP_MS
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.filter { it.optLong("at") >= cutoff }
+    }
+
+    private fun saveLog(c: Context, entries: List<JSONObject>) {
         val out = JSONArray()
-        val start = maxOf(0, arr.length() - (MAX_LOG - 1))
-        for (i in start until arr.length()) out.put(arr.get(i))
-        out.put(JSONObject().put("at", System.currentTimeMillis()).put("t", title.take(60)).put("x", text.take(120)).put("o", outcome))
+        entries.forEach { out.put(it) }
         sp(c).edit().putString("log", out.toString()).apply()
     }
 
+    @Synchronized
+    fun log(c: Context, title: String, text: String, outcome: String) {
+        val entry = JSONObject().put("at", System.currentTimeMillis()).put("t", title.take(60)).put("x", text.take(120)).put("o", outcome)
+        saveLog(c, (freshLog(c) + entry).takeLast(MAX_LOG))
+    }
+
+    /** Newest first. Also deletes anything older than a day from storage. */
+    @Synchronized
     fun logEntries(c: Context): List<LogEntry> {
-        val arr = runCatching { JSONArray(sp(c).getString("log", "[]")) }.getOrElse { JSONArray() }
-        return (0 until arr.length()).map { arr.getJSONObject(it) }
-            .map { LogEntry(it.getLong("at"), it.optString("t"), it.optString("x"), it.optString("o")) }
-            .reversed()
+        val stored = runCatching { JSONArray(sp(c).getString("log", "[]")).length() }.getOrDefault(0)
+        val fresh = freshLog(c)
+        if (fresh.size != stored) saveLog(c, fresh)
+        return fresh.map { LogEntry(it.getLong("at"), it.optString("t"), it.optString("x"), it.optString("o")) }.reversed()
     }
 
     fun clearLog(c: Context) = sp(c).edit().remove("log").apply()
